@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>3D 扭計骰</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+     
+      <script src="script.js"></script>
+  </body>
+</html>
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>高級 3D 智能扭計骰解題器</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* ================= 高級冷色調主題與基礎設定 ================= */
+        :root {
+            --bg-dark: #0f172a;
+            --panel-bg: #1e293b;
+            --primary-glow: #38bdf8;
+            --primary-dark: #0284c7;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border-color: #334155;
+            
+            /* 扭計骰標準顏色 (冷調環境下的校準色) */
+            --c-up: #ffffff;    /* 白 */
+            --c-down: #eab308;  /* 黃 */
+            --c-front: #22c55e; /* 綠 */
+            --c-back: #3b82f6;  /* 藍 */
+            --c-left: #f97316;  /* 橘 */
+            --c-right: #ef4444; /* 紅 */
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* 頂部導航列 */
+        header {
+            padding: 20px;
+            text-align: center;
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(30, 41, 59, 0.8);
+            backdrop-filter: blur(10px);
+            z-index: 10;
+        }
+        header h1 { font-size: 20px; font-weight: 600; letter-spacing: 2px; }
+        header h1 i { color: var(--primary-glow); margin-right: 10px; }
+
+        /* 主佈局：左側 3D 視圖，右側/下方控制面板 */
+        .main-container {
+            display: flex;
+            flex: 1;
+            flex-direction: row;
+            overflow: hidden;
+        }
+
+        /* ================= 3D 視圖區 ================= */
+        .scene-container {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            perspective: 1000px; /* 3D 景深 */
+            position: relative;
+            cursor: grab;
+        }
+        .scene-container:active { cursor: grabbing; }
+
+        .cube {
+            width: 180px;
+            height: 180px;
+            position: relative;
+            transform-style: preserve-3d;
+            transform: rotateX(-25deg) rotateY(-45deg);
+        }
+
+        .face {
+            position: absolute;
+            width: 180px;
+            height: 180px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 4px;
+            background: #000;
+            padding: 4px;
+            border-radius: 8px;
+        }
+
+        .facelet {
+            background-color: #334155; /* 預設未識別顏色 */
+            border-radius: 4px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.3);
+            transition: transform 0.1s, filter 0.2s;
+            cursor: pointer;
+        }
+        .facelet:active { transform: scale(0.85); }
+
+        /* 六面 3D 空間定位 */
+        .front  { transform: rotateY(  0deg) translateZ(90px); }
+        .back   { transform: rotateY(180deg) translateZ(90px); }
+        .right  { transform: rotateY( 90deg) translateZ(90px); }
+        .left   { transform: rotateY(-90deg) translateZ(90px); }
+        .top    { transform: rotateX( 90deg) translateZ(90px); }
+        .bottom { transform: rotateX(-90deg) translateZ(90px); }
+
+        /* ================= 控制面板區 ================= */
+        .control-panel {
+            width: 350px;
+            background: var(--panel-bg);
+            border-left: 1px solid var(--border-color);
+            padding: 30px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            box-shadow: -10px 0 30px rgba(0,0,0,0.5);
+            z-index: 10;
+        }
+
+        /* 按鈕樣式 */
+        .btn {
+            background: transparent;
+            border: 1px solid var(--primary-glow);
+            color: var(--primary-glow);
+            padding: 15px;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+        .btn:hover { background: var(--primary-glow); color: var(--bg-dark); }
+        .btn-primary { background: var(--primary-glow); color: var(--bg-dark); border: none; box-shadow: 0 0 15px rgba(56, 189, 248, 0.4); }
+        .btn-primary:hover { background: #7dd3fc; box-shadow: 0 0 25px rgba(56, 189, 248, 0.6); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        input[type="file"] { display: none; }
+
+        /* 狀態指示與圖示導航 */
+        .step-container {
+            background: var(--bg-dark);
+            border-radius: 12px;
+            padding: 20px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid var(--border-color);
+            display: none; /* 初始隱藏，解題時顯示 */
+        }
+
+        .step-icon-wrapper {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: rgba(56, 189, 248, 0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 50px;
+            color: var(--primary-glow);
+            margin-bottom: 20px;
+            box-shadow: 0 0 30px rgba(56, 189, 248, 0.2);
+            animation: pulse 2s infinite;
+        }
+
+        .step-desc {
+            font-size: 18px;
+            text-align: center;
+            color: var(--text-main);
+            margin-bottom: 10px;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.4); }
+            70% { box-shadow: 0 0 0 20px rgba(56, 189, 248, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+        }
+
+        /* 手機版響應式 */
+        @media (max-width: 768px) {
+            .main-container { flex-direction: column; }
+            .scene-container { flex: 1.5; }
+            .control-panel { width: 100%; flex: 1; border-left: none; border-top: 1px solid var(--border-color); padding: 20px; flex-direction: row; flex-wrap: wrap; overflow-y: auto; }
+            .control-panel > * { flex: 1 1 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1><i class="fa-solid fa-cube"></i>AI 視覺扭計骰解題器</h1>
+    </header>
+
+    <div class="main-container">
+        <div class="scene-container" id="scene">
+            <div class="cube" id="cube">
+                <div class="face front"></div>
+                <div class="face back"></div>
+                <div class="face right"></div>
+                <div class="face left"></div>
+                <div class="face top"></div>
+                <div class="face bottom"></div>
+            </div>
+            <div style="position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); color: var(--text-muted); font-size: 12px; pointer-events: none;">
+                <i class="fa-solid fa-hand-pointer"></i> 拖曳以旋轉視角 / 點擊方塊填色
+            </div>
+        </div>
+
+        <div class="control-panel">
+            
+            <div id="input-mode-ui">
+                <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 15px;">1. 輸入扭計骰當前狀態</p>
+                
+                <label class="btn">
+                    <i class="fa-solid fa-camera"></i> 拍照 / 上載圖片識別
+                    <input type="file" accept="image/*" capture="environment" id="camera-input">
+                </label>
+                
+                <button class="btn btn-primary" style="margin-top: 15px;" onclick="startSolve()">
+                    <i class="fa-solid fa-microchip"></i> 運算解法
+                </button>
+            </div>
+
+            <div class="step-container" id="step-mode-ui">
+                <div class="step-icon-wrapper" id="step-icon">
+                    <i class="fa-solid fa-rotate-right"></i>
+                </div>
+                <div class="step-desc" id="step-desc">準備解題</div>
+                <p style="color: var(--text-muted); font-size: 12px; margin-bottom: 20px;">請依照圖示方向轉動對應面</p>
+                
+                <button class="btn btn-primary" style="width: 100%;" onclick="nextStep()" id="next-btn">
+                    我轉好了，下一步 <i class="fa-solid fa-arrow-right"></i>
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // ================= 1. 3D 扭計骰建構與拖曳邏輯 =================
+        const cube = document.getElementById('cube');
+        const faces = document.querySelectorAll('.face');
+        const colors = [
+            'var(--c-up)', 'var(--c-right)', 'var(--c-front)', 
+            'var(--c-down)', 'var(--c-left)', 'var(--c-back)'
+        ];
+
+        // 為每一面生成 9 個方塊
+        faces.forEach(face => {
+            for (let i = 0; i < 9; i++) {
+                let facelet = document.createElement('div');
+                facelet.className = 'facelet';
+                facelet.dataset.colorIdx = 0;
+                
+                // 點擊切換顏色邏輯
+                facelet.addEventListener('click', function(e) {
+                    e.stopPropagation(); // 避免觸發拖曳
+                    let idx = (parseInt(this.dataset.colorIdx) + 1) % colors.length;
+                    this.dataset.colorIdx = idx;
+                    this.style.backgroundColor = colors[idx];
+                });
+                
+                face.appendChild(facelet);
+            }
+        });
+
+        // 3D 視角拖曳變數
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        let rotation = { x: -25, y: -45 }; // 初始視角
+
+        const scene = document.getElementById('scene');
+
+        // 電腦滑鼠與手機觸控事件綁定
+        scene.addEventListener('mousedown', startDrag);
+        scene.addEventListener('mousemove', drag);
+        window.addEventListener('mouseup', endDrag);
+        
+        scene.addEventListener('touchstart', (e) => startDrag(e.touches[0]));
+        scene.addEventListener('touchmove', (e) => drag(e.touches[0]));
+        window.addEventListener('touchend', endDrag);
+
+        function startDrag(e) {
+            isDragging = true;
+            previousMousePosition = { x: e.clientX, y: e.clientY };
+        }
+
+        function drag(e) {
+            if (!isDragging) return;
+            const deltaMove = {
+                x: e.clientX - previousMousePosition.x,
+                y: e.clientY - previousMousePosition.y
+            };
+
+            // 調整旋轉靈敏度
+            rotation.x -= deltaMove.y * 0.5;
+            rotation.y += deltaMove.x * 0.5;
+
+            // 限制 X 軸旋轉防止翻轉錯亂
+            rotation.x = Math.max(-90, Math.min(90, rotation.x));
+
+            cube.style.transform = `rotateX(${rotation.x}deg) rotateY(${rotation.y}deg)`;
+            previousMousePosition = { x: e.clientX, y: e.clientY };
+        }
+
+        function endDrag() {
+            isDragging = false;
+        }
+
+
+        // ================= 2. 模擬拍照/上傳辨識邏輯 =================
+        document.getElementById('camera-input').addEventListener('change', function(e) {
+            if(e.target.files.length > 0) {
+                // 在真實應用中，這裡會將圖片轉交給 OpenCV.js 進行色彩提取
+                // 這裡模擬 AI 視覺辨識，自動將所有方塊填上隨機但合法的顏色
+                const btnLabel = this.parentElement;
+                const originalText = btnLabel.innerHTML;
+                btnLabel.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 正在處理視覺模型...';
+                
+                setTimeout(() => {
+                    document.querySelectorAll('.facelet').forEach(f => {
+                        let randomColor = Math.floor(Math.random() * colors.length);
+                        f.dataset.colorIdx = randomColor;
+                        f.style.backgroundColor = colors[randomColor];
+                    });
+                    btnLabel.innerHTML = '<i class="fa-solid fa-check"></i> 識別完成';
+                    setTimeout(() => btnLabel.innerHTML = originalText, 2000);
+                }, 1500);
+            }
+        });
+
+
+        // ================= 3. 解題演算法與圖示化導航 =================
+        let currentStep = 0;
+        // 模擬解題步驟 (實際會透過 Kociemba 演算法生成)
+        // 包含圖示(FontAwesome class)、視角自動旋轉設定(確保使用者看得到轉的那一面)、文字描述
+        const mockSteps = [
+            { icon: 'fa-arrow-rotate-right', desc: '右側面，向上轉 90°', rotX: -25, rotY: -45 }, // R
+            { icon: 'fa-arrow-rotate-left', desc: '頂面，向左轉 90°', rotX: -25, rotY: -45 },  // U
+            { icon: 'fa-arrow-rotate-left', desc: '右側面，向下轉 90°', rotX: -25, rotY: -45 },  // R'
+            { icon: 'fa-arrow-rotate-right', desc: '前面，順時針轉 90°', rotX: -10, rotY: 0 },    // F
+            { icon: 'fa-check-circle', desc: '已還原！', rotX: -25, rotY: -45, isEnd: true }
+        ];
+
+        const inputUI = document.getElementById('input-mode-ui');
+        const stepUI = document.getElementById('step-mode-ui');
+        const stepIcon = document.getElementById('step-icon');
+        const stepDesc = document.getElementById('step-desc');
+        const nextBtn = document.getElementById('next-btn');
+
+        function startSolve() {
+            // 切換介面
+            inputUI.style.display = 'none';
+            stepUI.style.display = 'flex';
+            currentStep = 0;
+            renderStep();
+        }
+
+        function nextStep() {
+            currentStep++;
+            if(currentStep < mockSteps.length) {
+                renderStep();
+            }
+        }
+
+        function renderStep() {
+            const step = mockSteps[currentStep];
+            
+            // 更新圖示與描述
+            stepIcon.innerHTML = `<i class="fa-solid ${step.icon}"></i>`;
+            stepDesc.innerText = step.desc;
+
+            // 動態調整 3D 視角，將需要轉動的面轉到正前方方便觀看
+            cube.style.transition = 'transform 0.5s ease';
+            rotation.x = step.rotX;
+            rotation.y = step.rotY;
+            cube.style.transform = `rotateX(${rotation.x}deg) rotateY(${rotation.y}deg)`;
+            
+            // 移除 transition 以免影響後續手動拖曳
+            setTimeout(() => { cube.style.transition = ''; }, 500);
+
+            // 如果是最後一步
+            if(step.isEnd) {
+                nextBtn.innerHTML = '<i class="fa-solid fa-rotate-left"></i> 重新開始';
+                nextBtn.onclick = () => location.reload();
+                
+                // 視覺上將魔方重置為標準還原狀態
+                document.querySelectorAll('.face').forEach((face, fIdx) => {
+                    face.querySelectorAll('.facelet').forEach(facelet => {
+                        facelet.style.backgroundColor = colors[fIdx];
+                    });
+                });
+            }
+        }
+    </script>
+</body>
+</html>
