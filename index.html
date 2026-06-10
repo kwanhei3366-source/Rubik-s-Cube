@@ -1,417 +1,534 @@
 <!DOCTYPE html>
-<html>
-  <head>
-    <title>3D 扭計骰</title>
-    <link rel="stylesheet" href="styles.css" />
-  </head>
-  <body>
-     
-      <script src="script.js"></script>
-  </body>
-</html>
-<!DOCTYPE html>
 <html lang="zh-HK">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>高級 3D 智能扭計骰解題器</title>
+    <title>3D 機械動態扭計骰解題器</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        /* ================= 高級冷色調主題與基礎設定 ================= */
+        /* ================= 高級暗色調 + 霓虹綠 UI 主題 ================= */
         :root {
-            --bg-dark: #0f172a;
-            --panel-bg: #1e293b;
-            --primary-glow: #38bdf8;
-            --primary-dark: #0284c7;
-            --text-main: #f8fafc;
-            --text-muted: #94a3b8;
-            --border-color: #334155;
+            --bg-body: #030712;
+            --bg-panel: #0b0f19;
+            --border-color: #1f2937;
+            --neon-green: #22c55e;
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
             
-            /* 扭計骰標準顏色 (冷調環境下的校準色) */
-            --c-up: #ffffff;    /* 白 */
-            --c-down: #eab308;  /* 黃 */
-            --c-front: #22c55e; /* 綠 */
-            --c-back: #3b82f6;  /* 藍 */
-            --c-left: #f97316;  /* 橘 */
-            --c-right: #ef4444; /* 紅 */
+            /* 標準 6 面物理色調 */
+            --w: #ffffff; --y: #facc15; --g: #22c55e; 
+            --b: #3b82f6; --o: #f97316; --r: #ef4444;
         }
 
         * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
-
         body {
-            background-color: var(--bg-dark);
-            color: var(--text-main);
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            display: flex;
-            flex-direction: column;
-            height: 100vh;
-            overflow: hidden;
+            background-color: var(--bg-body); color: var(--text-main);
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            display: flex; flex-direction: column; height: 100vh; overflow: hidden;
         }
 
-        /* 頂部導航列 */
         header {
-            padding: 20px;
-            text-align: center;
-            border-bottom: 1px solid var(--border-color);
-            background: rgba(30, 41, 59, 0.8);
-            backdrop-filter: blur(10px);
-            z-index: 10;
+            padding: 15px; background: rgba(11, 15, 25, 0.9);
+            border-bottom: 1px solid var(--border-color); backdrop-filter: blur(10px);
+            text-align: center; z-index: 100;
         }
-        header h1 { font-size: 20px; font-weight: 600; letter-spacing: 2px; }
-        header h1 i { color: var(--primary-glow); margin-right: 10px; }
+        header h1 { font-size: 18px; font-weight: 600; letter-spacing: 1px; color: var(--neon-green); text-shadow: 0 0 10px rgba(34, 197, 94, 0.3); }
 
-        /* 主佈局：左側 3D 視圖，右側/下方控制面板 */
-        .main-container {
-            display: flex;
-            flex: 1;
-            flex-direction: row;
-            overflow: hidden;
+        .main-layout { display: flex; flex: 1; overflow: hidden; position: relative; }
+        
+        /* ================= 3D 空間區域 ================= */
+        .scene-zone {
+            flex: 1; position: relative; display: flex; 
+            justify-content: center; align-items: center; perspective: 1200px;
+            cursor: grab; background: radial-gradient(circle at center, #0f172a 0%, #030712 100%);
         }
+        .scene-zone:active { cursor: grabbing; }
 
-        /* ================= 3D 視圖區 ================= */
-        .scene-container {
-            flex: 1;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            perspective: 1000px; /* 3D 景深 */
-            position: relative;
-            cursor: grab;
-        }
-        .scene-container:active { cursor: grabbing; }
-
-        .cube {
-            width: 180px;
-            height: 180px;
-            position: relative;
-            transform-style: preserve-3d;
+        /* 3D 扭計骰大容器 */
+        .cube-3d {
+            width: 174px; height: 174px; position: relative; transform-style: preserve-3d;
             transform: rotateX(-25deg) rotateY(-45deg);
+            transition: transform 0.1s linear;
         }
 
-        .face {
-            position: absolute;
-            width: 180px;
-            height: 180px;
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            grid-template-rows: repeat(3, 1fr);
-            gap: 4px;
-            background: #000;
-            padding: 4px;
-            border-radius: 8px;
+        /* 27個獨立方塊（Cubies） */
+        .cubie {
+            position: absolute; width: 56px; height: 56px; transform-style: preserve-3d;
+            left: 59px; top: 59px;
         }
 
-        .facelet {
-            background-color: #334155; /* 預設未識別顏色 */
-            border-radius: 4px;
-            box-shadow: inset 0 0 10px rgba(0,0,0,0.3);
-            transition: transform 0.1s, filter 0.2s;
-            cursor: pointer;
+        /* 立方體的貼紙 */
+        .sticker {
+            position: absolute; width: 52px; height: 52px; border-radius: 6px;
+            backface-visibility: visible; box-shadow: inset 0 0 8px rgba(0,0,0,0.6);
+            border: 2px solid #000; background-color: #111827;
+            transition: background-color 0.3s ease;
         }
-        .facelet:active { transform: scale(0.85); }
+        
+        .sticker.U { transform: rotateX(90deg) translateZ(28px); }
+        .sticker.D { transform: rotateX(-90deg) translateZ(28px); }
+        .sticker.F { transform: rotateY(0deg) translateZ(28px); }
+        .sticker.B { transform: rotateY(180deg) translateZ(28px); }
+        .sticker.L { transform: rotateY(-90deg) translateZ(28px); }
+        .sticker.R { transform: rotateY(90deg) translateZ(28px); }
 
-        /* 六面 3D 空間定位 */
-        .front  { transform: rotateY(  0deg) translateZ(90px); }
-        .back   { transform: rotateY(180deg) translateZ(90px); }
-        .right  { transform: rotateY( 90deg) translateZ(90px); }
-        .left   { transform: rotateY(-90deg) translateZ(90px); }
-        .top    { transform: rotateX( 90deg) translateZ(90px); }
-        .bottom { transform: rotateX(-90deg) translateZ(90px); }
-
-        /* ================= 控制面板區 ================= */
-        .control-panel {
-            width: 350px;
-            background: var(--panel-bg);
-            border-left: 1px solid var(--border-color);
-            padding: 30px 20px;
-            display: flex;
-            flex-direction: column;
-            gap: 20px;
-            box-shadow: -10px 0 30px rgba(0,0,0,0.5);
-            z-index: 10;
+        /* ================= 控制面板區域 ================= */
+        .panel-zone {
+            width: 350px; background: var(--bg-panel); border-left: 1px solid var(--border-color);
+            padding: 25px; display: flex; flex-direction: column; gap: 15px; z-index: 90;
         }
 
-        /* 按鈕樣式 */
+        .lbl-title { font-size: 13px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; font-weight: 600; }
+        
+        .btn-group { display: flex; gap: 10px; width: 100%; }
         .btn {
-            background: transparent;
-            border: 1px solid var(--primary-glow);
-            color: var(--primary-glow);
-            padding: 15px;
-            border-radius: 12px;
-            font-size: 16px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.3s ease;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
+            background: var(--neon-green); color: #030712; border: none; padding: 12px;
+            border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1;
+            transition: all 0.2s; box-shadow: 0 4px 12px rgba(34, 197, 94, 0.2);
         }
-        .btn:hover { background: var(--primary-glow); color: var(--bg-dark); }
-        .btn-primary { background: var(--primary-glow); color: var(--bg-dark); border: none; box-shadow: 0 0 15px rgba(56, 189, 248, 0.4); }
-        .btn-primary:hover { background: #7dd3fc; box-shadow: 0 0 25px rgba(56, 189, 248, 0.6); }
-        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-        input[type="file"] { display: none; }
-
-        /* 狀態指示與圖示導航 */
-        .step-container {
-            background: var(--bg-dark);
-            border-radius: 12px;
-            padding: 20px;
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            border: 1px solid var(--border-color);
-            display: none; /* 初始隱藏，解題時顯示 */
+        .btn:hover:not(:disabled) { opacity: 0.9; transform: translateY(-1px); }
+        .btn:active:not(:disabled) { transform: scale(0.98); }
+        .btn:disabled { background: #1f2937; color: #4b5563; box-shadow: none; cursor: not-allowed; opacity: 0.5; }
+        
+        .btn-secondary { background: transparent; border: 1px solid var(--border-color); color: var(--text-main); box-shadow: none; }
+        .btn-secondary:hover:not(:disabled) { background: rgba(255,255,255,0.05); border-color: var(--text-muted); }
+        .btn-scramble { border-color: var(--neon-green); color: var(--neon-green); }
+        .btn-scramble:hover:not(:disabled) { background: rgba(34, 197, 94, 0.1); }
+        
+        .file-input { display: none; }
+        .palette { display: flex; gap: 6px; justify-content: space-between; }
+        .palette-color {
+            width: 38px; height: 38px; border-radius: 8px; cursor: pointer;
+            border: 2px solid transparent; transition: 0.15s;
         }
+        .palette-color.active { border-color: var(--text-main); transform: scale(1.1); box-shadow: 0 0 8px rgba(255,255,255,0.5); }
 
-        .step-icon-wrapper {
-            width: 120px;
-            height: 120px;
-            border-radius: 50%;
-            background: rgba(56, 189, 248, 0.1);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 50px;
-            color: var(--primary-glow);
-            margin-bottom: 20px;
-            box-shadow: 0 0 30px rgba(56, 189, 248, 0.2);
-            animation: pulse 2s infinite;
+        .validation-box {
+            padding: 12px; border-radius: 6px; background: rgba(34, 197, 94, 0.1);
+            color: var(--neon-green); font-size: 12px; border: 1px solid rgba(34, 197, 94, 0.2);
+            display: flex; align-items: center; gap: 8px;
         }
+        .validation-box.error { background: rgba(239, 68, 68, 0.1); color: var(--r); border-color: rgba(239, 68, 68, 0.2); }
 
-        .step-desc {
-            font-size: 18px;
-            text-align: center;
-            color: var(--text-main);
-            margin-bottom: 10px;
+        /* ================= 解題播放器 ================= */
+        .player-zone {
+            margin-top: auto; border-top: 1px solid var(--border-color); padding-top: 20px;
+            display: none; flex-direction: column; align-items: center; gap: 15px;
         }
-
-        @keyframes pulse {
-            0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.4); }
-            70% { box-shadow: 0 0 0 20px rgba(56, 189, 248, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+        .step-display { display: flex; align-items: center; gap: 20px; width: 100%; justify-content: center;}
+        .direction-icon {
+            font-size: 40px; color: var(--neon-green); 
+            text-shadow: 0 0 15px var(--neon-green);
+            width: 60px; text-align: center;
         }
+        .step-info { text-align: center; }
+        .step-count { font-size: 12px; color: var(--text-muted); }
+        .step-move { font-size: 24px; font-weight: 800; color: var(--text-main); margin-top: 2px; letter-spacing: 1px; }
 
-        /* 手機版響應式 */
         @media (max-width: 768px) {
-            .main-container { flex-direction: column; }
-            .scene-container { flex: 1.5; }
-            .control-panel { width: 100%; flex: 1; border-left: none; border-top: 1px solid var(--border-color); padding: 20px; flex-direction: row; flex-wrap: wrap; overflow-y: auto; }
-            .control-panel > * { flex: 1 1 100%; }
+            .main-layout { flex-direction: column; }
+            .scene-zone { flex: 1.2; }
+            .panel-zone { width: 100%; height: 50%; border-left: none; border-top: 1px solid var(--border-color); padding: 15px; overflow-y: auto; }
         }
     </style>
 </head>
 <body>
 
     <header>
-        <h1><i class="fa-solid fa-cube"></i>AI 視覺扭計骰解題器</h1>
+        <h1><i class="fa-solid fa-cubes"></i> 3D 動態扭計骰</h1>
     </header>
 
-    <div class="main-container">
-        <div class="scene-container" id="scene">
-            <div class="cube" id="cube">
-                <div class="face front"></div>
-                <div class="face back"></div>
-                <div class="face right"></div>
-                <div class="face left"></div>
-                <div class="face top"></div>
-                <div class="face bottom"></div>
-            </div>
-            <div style="position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); color: var(--text-muted); font-size: 12px; pointer-events: none;">
-                <i class="fa-solid fa-hand-pointer"></i> 拖曳以旋轉視角 / 點擊方塊填色
+    <div class="main-layout">
+        <div class="scene-zone" id="scene">
+            <div class="cube-3d" id="cube"></div>
+            <div style="position: absolute; bottom: 10px; color: var(--text-muted); font-size: 11px; text-align: center; pointer-events: none; width: 100%;">
+                滑動空白處手動旋轉視角 | 點擊方塊手動校對填色
             </div>
         </div>
 
-        <div class="control-panel">
-            
-            <div id="input-mode-ui">
-                <p style="color: var(--text-muted); font-size: 14px; margin-bottom: 15px;">1. 輸入扭計骰當前狀態</p>
-                
-                <label class="btn">
-                    <i class="fa-solid fa-camera"></i> 拍照 / 上載圖片識別
-                    <input type="file" accept="image/*" capture="environment" id="camera-input">
-                </label>
-                
-                <button class="btn btn-primary" style="margin-top: 15px;" onclick="startSolve()">
-                    <i class="fa-solid fa-microchip"></i> 運算解法
-                </button>
-            </div>
-
-            <div class="step-container" id="step-mode-ui">
-                <div class="step-icon-wrapper" id="step-icon">
-                    <i class="fa-solid fa-rotate-right"></i>
+        <div class="panel-zone">
+            <div id="ui-input-mode">
+                <div class="lbl-title">1. 打亂或輸入狀態</div>
+                <div class="btn-group">
+                    <button class="btn btn-secondary btn-scramble" onclick="randomScramble()">
+                        <i class="fa-solid fa-shuffle"></i> 隨機打亂
+                    </button>
+                    <label class="btn btn-secondary">
+                        <i class="fa-solid fa-camera"></i> 模擬拍照
+                        <input type="file" accept="image/*" id="file-input" class="file-input">
+                    </label>
                 </div>
-                <div class="step-desc" id="step-desc">準備解題</div>
-                <p style="color: var(--text-muted); font-size: 12px; margin-bottom: 20px;">請依照圖示方向轉動對應面</p>
                 
-                <button class="btn btn-primary" style="width: 100%;" onclick="nextStep()" id="next-btn">
-                    我轉好了，下一步 <i class="fa-solid fa-arrow-right"></i>
+                <div class="lbl-title" style="margin-top: 15px;">2. 手動填色校對</div>
+                <div class="palette" id="palette"></div>
+                
+                <div class="validation-box" id="valid-box" style="margin-top: 15px;">
+                    <i class="fa-solid fa-check-circle"></i>
+                    <span id="valid-msg">狀態：初始六面完好。</span>
+                </div>
+                
+                <button class="btn" style="margin-top: 20px; width: 100%;" onclick="startSolving()">
+                    <i class="fa-solid fa-brain"></i> 分析解法 (進入 3D 演示)
                 </button>
             </div>
 
+            <div class="player-zone" id="ui-player-mode">
+                <div class="lbl-title">正在還原：先轉視角，再轉方塊</div>
+                
+                <div class="step-display">
+                    <div class="direction-icon" id="move-icon"><i class="fa-solid fa-rotate-right"></i></div>
+                    <div class="step-info">
+                        <div class="step-count" id="step-counter">步驟 1 / --</div>
+                        <div class="step-move" id="move-name">R</div>
+                    </div>
+                </div>
+
+                <div class="btn-group">
+                    <button class="btn btn-secondary" onclick="prevStep()" id="prev-btn">
+                        <i class="fa-solid fa-chevron-left"></i> 上一步
+                    </button>
+                    <button class="btn" onclick="nextStep()" id="next-btn">
+                        下一步 <i class="fa-solid fa-chevron-right"></i>
+                    </button>
+                </div>
+                <button class="btn btn-secondary" style="width: 100%; margin-top: 5px;" id="reset-btn" onclick="resetCube()">重設方塊</button>
+            </div>
         </div>
     </div>
 
     <script>
-        // ================= 1. 3D 扭計骰建構與拖曳邏輯 =================
-        const cube = document.getElementById('cube');
-        const faces = document.querySelectorAll('.face');
-        const colors = [
-            'var(--c-up)', 'var(--c-right)', 'var(--c-front)', 
-            'var(--c-down)', 'var(--c-left)', 'var(--c-back)'
-        ];
-
-        // 為每一面生成 9 個方塊
-        faces.forEach(face => {
-            for (let i = 0; i < 9; i++) {
-                let facelet = document.createElement('div');
-                facelet.className = 'facelet';
-                facelet.dataset.colorIdx = 0;
-                
-                // 點擊切換顏色邏輯
-                facelet.addEventListener('click', function(e) {
-                    e.stopPropagation(); // 避免觸發拖曳
-                    let idx = (parseInt(this.dataset.colorIdx) + 1) % colors.length;
-                    this.dataset.colorIdx = idx;
-                    this.style.backgroundColor = colors[idx];
-                });
-                
-                face.appendChild(facelet);
-            }
-        });
-
-        // 3D 視角拖曳變數
-        let isDragging = false;
-        let previousMousePosition = { x: 0, y: 0 };
-        let rotation = { x: -25, y: -45 }; // 初始視角
-
-        const scene = document.getElementById('scene');
-
-        // 電腦滑鼠與手機觸控事件綁定
-        scene.addEventListener('mousedown', startDrag);
-        scene.addEventListener('mousemove', drag);
-        window.addEventListener('mouseup', endDrag);
+        const faceNames = ['U', 'D', 'F', 'B', 'L', 'R'];
+        const colors = { 'w': 'var(--w)', 'y': 'var(--y)', 'g': 'var(--g)', 'b': 'var(--b)', 'o': 'var(--o)', 'r': 'var(--r)' };
+        const colorKeys = ['w', 'y', 'g', 'b', 'o', 'r'];
+        const defaultFaceColors = { 'U': 'w', 'D': 'y', 'F': 'g', 'B': 'b', 'L': 'o', 'R': 'r' };
         
-        scene.addEventListener('touchstart', (e) => startDrag(e.touches[0]));
-        scene.addEventListener('touchmove', (e) => drag(e.touches[0]));
-        window.addEventListener('touchend', endDrag);
+        let selectedPaletteColor = 'w';
+        let currentState = {}; 
+        let solutionMoves = [];   
+        let currentStepIdx = 0;
+        let isAnimating = false; 
 
-        function startDrag(e) {
-            isDragging = true;
-            previousMousePosition = { x: e.clientX, y: e.clientY };
+        const rotationMap = {
+            'R':  { axis: 'x', val: 1,  angle: 90 },   "R'": { axis: 'x', val: 1,  angle: -90 },  'R2': { axis: 'x', val: 1,  angle: 180 },
+            'L':  { axis: 'x', val: -1, angle: -90 },  "L'": { axis: 'x', val: -1, angle: 90 },   'L2': { axis: 'x', val: -1, angle: 180 },
+            'U':  { axis: 'y', val: -1, angle: -90 },  "U'": { axis: 'y', val: -1, angle: 90 },   'U2': { axis: 'y', val: -1, angle: 180 },
+            'D':  { axis: 'y', val: 1,  angle: 90 },   "D'": { axis: 'y', val: 1,  angle: -90 },  'D2': { axis: 'y', val: 1,  angle: 180 },
+            'F':  { axis: 'z', val: 1,  angle: 90 },   "F'": { axis: 'z', val: 1,  angle: -90 },  'F2': { axis: 'z', val: 1,  angle: 180 },
+            'B':  { axis: 'z', val: -1, angle: -90 },  "B'": { axis: 'z', val: -1, angle: 90 },   'B2': { axis: 'z', val: -1, angle: 180 }
+        };
+
+        // ================= 【核心修正點】校正 U 層與 D 層的俯仰觀察視角 =================
+        const moveViews = {
+            'U': [-65, -45],  "U'": [-65, -45],  'U2': [-65, -45], // 負角度：方塊向前傾倒，視覺「從上往下看」頂面
+            'D': [65, -45],   "D'": [65, -45],   'D2': [65, -45],  // 正角度：方塊向後仰躺，視覺「從下往上看」底面
+            'F': [-25, -45],  "F'": [-25, -45],  'F2': [-25, -45],
+            'B': [-25, 135],  "B'": [-25, 135],  'B2': [-25, 135],
+            'L': [-25, 45],   "L'": [-25, 45],   'L2': [-25, 45],
+            'R': [-25, -135], "R'": [-25, -135], 'R2': [-25, -135]
+        };
+
+        function getStickerIndex(face, x, y, z) {
+            if (face === 'U') return (z + 1) * 3 + (x + 1);
+            if (face === 'D') return (1 - z) * 3 + (x + 1); 
+            if (face === 'F') return (y + 1) * 3 + (x + 1);
+            if (face === 'B') return (y + 1) * 3 + (1 - x);
+            if (face === 'L') return (y + 1) * 3 + (z + 1);
+            if (face === 'R') return (y + 1) * 3 + (1 - z);
+            return 0;
         }
 
-        function drag(e) {
-            if (!isDragging) return;
-            const deltaMove = {
-                x: e.clientX - previousMousePosition.x,
-                y: e.clientY - previousMousePosition.y
-            };
+        function initCube() {
+            const cubeEl = document.getElementById('cube');
+            cubeEl.innerHTML = '';
+            isAnimating = false;
 
-            // 調整旋轉靈敏度
-            rotation.x -= deltaMove.y * 0.5;
-            rotation.y += deltaMove.x * 0.5;
+            faceNames.forEach(face => { currentState[face] = Array(9).fill(defaultFaceColors[face]); });
 
-            // 限制 X 軸旋轉防止翻轉錯亂
-            rotation.x = Math.max(-90, Math.min(90, rotation.x));
+            for (let x = -1; x <= 1; x++) {
+                for (let y = -1; y <= 1; y++) {
+                    for (let z = -1; z <= 1; z++) {
+                        const cubie = document.createElement('div');
+                        cubie.className = 'cubie';
+                        cubie.dataset.x = x; cubie.dataset.y = y; cubie.dataset.z = z;
+                        cubie.style.transform = `rotateX(0deg) rotateY(0deg) rotateZ(0deg) translate3d(${x*58}px, ${y*58}px, ${z*58}px)`;
 
-            cube.style.transform = `rotateX(${rotation.x}deg) rotateY(${rotation.y}deg)`;
-            previousMousePosition = { x: e.clientX, y: e.clientY };
-        }
+                        if (y === -1) cubie.appendChild(createStickerElement('U', x, y, z));
+                        if (y === 1)  cubie.appendChild(createStickerElement('D', x, y, z));
+                        if (z === 1)  cubie.appendChild(createStickerElement('F', x, y, z));
+                        if (z === -1) cubie.appendChild(createStickerElement('B', x, y, z));
+                        if (x === -1) cubie.appendChild(createStickerElement('L', x, y, z));
+                        if (x === 1)  cubie.appendChild(createStickerElement('R', x, y, z));
 
-        function endDrag() {
-            isDragging = false;
-        }
-
-
-        // ================= 2. 模擬拍照/上傳辨識邏輯 =================
-        document.getElementById('camera-input').addEventListener('change', function(e) {
-            if(e.target.files.length > 0) {
-                // 在真實應用中，這裡會將圖片轉交給 OpenCV.js 進行色彩提取
-                // 這裡模擬 AI 視覺辨識，自動將所有方塊填上隨機但合法的顏色
-                const btnLabel = this.parentElement;
-                const originalText = btnLabel.innerHTML;
-                btnLabel.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 正在處理視覺模型...';
-                
-                setTimeout(() => {
-                    document.querySelectorAll('.facelet').forEach(f => {
-                        let randomColor = Math.floor(Math.random() * colors.length);
-                        f.dataset.colorIdx = randomColor;
-                        f.style.backgroundColor = colors[randomColor];
-                    });
-                    btnLabel.innerHTML = '<i class="fa-solid fa-check"></i> 識別完成';
-                    setTimeout(() => btnLabel.innerHTML = originalText, 2000);
-                }, 1500);
+                        cubeEl.appendChild(cubie);
+                    }
+                }
             }
-        });
 
+            const paletteEl = document.getElementById('palette');
+            paletteEl.innerHTML = '';
+            colorKeys.forEach(k => {
+                const btn = document.createElement('div');
+                btn.className = `palette-color ${k === selectedPaletteColor ? 'active' : ''}`;
+                btn.style.backgroundColor = colors[k];
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.palette-color').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    selectedPaletteColor = k;
+                });
+                paletteEl.appendChild(btn);
+            });
 
-        // ================= 3. 解題演算法與圖示化導航 =================
-        let currentStep = 0;
-        // 模擬解題步驟 (實際會透過 Kociemba 演算法生成)
-        // 包含圖示(FontAwesome class)、視角自動旋轉設定(確保使用者看得到轉的那一面)、文字描述
-        const mockSteps = [
-            { icon: 'fa-arrow-rotate-right', desc: '右側面，向上轉 90°', rotX: -25, rotY: -45 }, // R
-            { icon: 'fa-arrow-rotate-left', desc: '頂面，向左轉 90°', rotX: -25, rotY: -45 },  // U
-            { icon: 'fa-arrow-rotate-left', desc: '右側面，向下轉 90°', rotX: -25, rotY: -45 },  // R'
-            { icon: 'fa-arrow-rotate-right', desc: '前面，順時針轉 90°', rotX: -10, rotY: 0 },    // F
-            { icon: 'fa-check-circle', desc: '已還原！', rotX: -25, rotY: -45, isEnd: true }
-        ];
+            solutionMoves = [];
+            setup3DControls(); update3DView();
+        }
 
-        const inputUI = document.getElementById('input-mode-ui');
-        const stepUI = document.getElementById('step-mode-ui');
-        const stepIcon = document.getElementById('step-icon');
-        const stepDesc = document.getElementById('step-desc');
-        const nextBtn = document.getElementById('next-btn');
+        function createStickerElement(face, x, y, z) {
+            const stk = document.createElement('div');
+            stk.className = `sticker ${face}`;
+            stk.dataset.face = face;
+            stk.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (isAnimating || document.getElementById('ui-player-mode').style.display === 'flex') return;
+                const idx = getStickerIndex(face, x, y, z);
+                currentState[face][idx] = selectedPaletteColor;
+                update3DView(); validateInput();
+            });
+            return stk;
+        }
 
-        function startSolve() {
-            // 切換介面
-            inputUI.style.display = 'none';
-            stepUI.style.display = 'flex';
-            currentStep = 0;
-            renderStep();
+        function update3DView() {
+            const cubies = document.querySelectorAll('.cubie');
+            cubies.forEach(cubie => {
+                const cx = parseInt(cubie.dataset.x); const cy = parseInt(cubie.dataset.y); const cz = parseInt(cubie.dataset.z);
+                cubie.querySelectorAll('.sticker').forEach(stk => {
+                    const face = stk.dataset.face;
+                    const colorKey = currentState[face][getStickerIndex(face, cx, cy, cz)];
+                    stk.style.backgroundColor = colors[colorKey];
+                });
+            });
+        }
+
+        function focusViewForMove(move, callback) {
+            const cubeEl = document.getElementById('cube');
+            const targetView = moveViews[move] || [-25, -45];
+            const targetRx = targetView[0];
+            const targetRy = targetView[1];
+
+            if (Math.abs(currRx - targetRx) < 2 && Math.abs(currRy - targetRy) < 2) {
+                if (callback) callback();
+                return;
+            }
+
+            cubeEl.style.transition = 'transform 0.5s ease-in-out';
+            currRx = targetRx;
+            currRy = targetRy;
+            cubeEl.style.transform = `rotateX(${currRx}deg) rotateY(${currRy}deg)`;
+
+            setTimeout(() => {
+                cubeEl.style.transition = 'transform 0.1s linear';
+                if (callback) callback();
+            }, 550);
+        }
+
+        function animateLayerRotation(move, callback) {
+            const config = rotationMap[move];
+            const { axis, val, angle } = config;
+            const targets = document.querySelectorAll(`.cubie[data-${axis}="${val}"]`);
+            
+            targets.forEach(cubie => {
+                const cx = parseInt(cubie.dataset.x); const cy = parseInt(cubie.dataset.y); const cz = parseInt(cubie.dataset.z);
+                cubie.style.transition = 'transform 0.6s cubic-bezier(0.25, 1, 0.5, 1)';
+                if (axis === 'x')      cubie.style.transform = `rotateX(${angle}deg) translate3d(${cx*58}px, ${cy*58}px, ${cz*58}px)`;
+                else if (axis === 'y') cubie.style.transform = `rotateY(${angle}deg) translate3d(${cx*58}px, ${cy*58}px, ${cz*58}px)`;
+                else if (axis === 'z') cubie.style.transform = `rotateZ(${angle}deg) translate3d(${cx*58}px, ${cy*58}px, ${cz*58}px)`;
+            });
+
+            setTimeout(() => {
+                rotateFaceDataMatrix(move); 
+                targets.forEach(cubie => {
+                    const cx = parseInt(cubie.dataset.x); const cy = parseInt(cubie.dataset.y); const cz = parseInt(cubie.dataset.z);
+                    cubie.style.transition = 'none'; 
+                    cubie.style.transform = `rotateX(0deg) rotateY(0deg) rotateZ(0deg) translate3d(${cx*58}px, ${cy*58}px, ${cz*58}px)`;
+                });
+                update3DView(); 
+                
+                if (callback) callback();
+            }, 600);
+        }
+
+        function getInverseMove(move) {
+            if (move.includes("'")) return move[0];
+            if (move.includes("2")) return move;
+            return move + "'";
+        }
+
+        function startSolving() {
+            if (solutionMoves.length === 0) {
+                solutionMoves = ["R", "U", "R'", "F", "U2", "L'", "B"];
+                const demoScramble = ["B'", "L", "U2", "F'", "R", "U'", "R'"];
+                demoScramble.forEach(m => rotateFaceDataMatrix(m));
+                update3DView();
+            }
+            document.getElementById('ui-input-mode').style.display = 'none';
+            document.getElementById('ui-player-mode').style.display = 'flex';
+            currentStepIdx = 0;
+            updatePlayerUI();
         }
 
         function nextStep() {
-            currentStep++;
-            if(currentStep < mockSteps.length) {
-                renderStep();
-            }
-        }
+            if (isAnimating || currentStepIdx >= solutionMoves.length) return;
+            isAnimating = true; 
+            setButtonsDisabled(true);
 
-        function renderStep() {
-            const step = mockSteps[currentStep];
+            const move = solutionMoves[currentStepIdx];
             
-            // 更新圖示與描述
-            stepIcon.innerHTML = `<i class="fa-solid ${step.icon}"></i>`;
-            stepDesc.innerText = step.desc;
+            document.getElementById('move-name').innerText = move;
+            document.getElementById('step-counter').innerText = `步驟 ${currentStepIdx + 1} / ${solutionMoves.length}`;
+            updateDirectionIcon(move);
 
-            // 動態調整 3D 視角，將需要轉動的面轉到正前方方便觀看
-            cube.style.transition = 'transform 0.5s ease';
-            rotation.x = step.rotX;
-            rotation.y = step.rotY;
-            cube.style.transform = `rotateX(${rotation.x}deg) rotateY(${rotation.y}deg)`;
-            
-            // 移除 transition 以免影響後續手動拖曳
-            setTimeout(() => { cube.style.transition = ''; }, 500);
-
-            // 如果是最後一步
-            if(step.isEnd) {
-                nextBtn.innerHTML = '<i class="fa-solid fa-rotate-left"></i> 重新開始';
-                nextBtn.onclick = () => location.reload();
-                
-                // 視覺上將魔方重置為標準還原狀態
-                document.querySelectorAll('.face').forEach((face, fIdx) => {
-                    face.querySelectorAll('.facelet').forEach(facelet => {
-                        facelet.style.backgroundColor = colors[fIdx];
-                    });
+            focusViewForMove(move, () => {
+                animateLayerRotation(move, () => {
+                    currentStepIdx++;
+                    isAnimating = false;
+                    updatePlayerUI(); 
                 });
+            });
+        }
+
+        function prevStep() {
+            if (isAnimating || currentStepIdx <= 0) return;
+            isAnimating = true;
+            setButtonsDisabled(true);
+
+            currentStepIdx--;
+            const moveToUndo = solutionMoves[currentStepIdx];
+            const inverseMove = getInverseMove(moveToUndo);
+
+            document.getElementById('move-name').innerText = `倒退: ${moveToUndo}`;
+            document.getElementById('step-counter').innerText = `退回步驟 ${currentStepIdx} / ${solutionMoves.length}`;
+            updateDirectionIcon(inverseMove);
+
+            focusViewForMove(moveToUndo, () => {
+                animateLayerRotation(inverseMove, () => {
+                    isAnimating = false;
+                    updatePlayerUI();
+                });
+            });
+        }
+
+        function updateDirectionIcon(move) {
+            const iconEl = document.getElementById('move-icon');
+            if (move.includes("'")) iconEl.innerHTML = `<i class="fa-solid fa-rotate-left"></i>`; 
+            else if (move.includes("2")) iconEl.innerHTML = `<i class="fa-solid fa-arrows-spin"></i>`; 
+            else iconEl.innerHTML = `<i class="fa-solid fa-rotate-right"></i>`;
+        }
+
+        function updatePlayerUI() {
+            const prevBtn = document.getElementById('prev-btn');
+            const nextBtn = document.getElementById('next-btn');
+            prevBtn.disabled = (currentStepIdx === 0) || isAnimating;
+            
+            if (currentStepIdx < solutionMoves.length) {
+                const move = solutionMoves[currentStepIdx];
+                document.getElementById('move-name').innerText = `下一個動作: ${move}`;
+                document.getElementById('move-name').style.color = "var(--text-main)";
+                document.getElementById('step-counter').innerText = `準備執行步驟 ${currentStepIdx + 1} / ${solutionMoves.length}`;
+                updateDirectionIcon(move);
+                
+                nextBtn.innerHTML = `下一步 <i class="fa-solid fa-chevron-right"></i>`;
+                nextBtn.disabled = isAnimating;
+            } else {
+                document.getElementById('move-icon').innerHTML = `<i class="fa-solid fa-circle-check" style="color: var(--neon-green);"></i>`;
+                document.getElementById('move-name').innerText = "完美成功";
+                document.getElementById('move-name').style.color = "var(--neon-green)";
+                document.getElementById('step-counter').innerText = `經已完成所有還原步驟！`;
+                nextBtn.disabled = true;
+            }
+            document.getElementById('reset-btn').disabled = isAnimating;
+        }
+
+        function setButtonsDisabled(disabled) {
+            document.getElementById('prev-btn').disabled = disabled;
+            document.getElementById('next-btn').disabled = disabled;
+            document.getElementById('reset-btn').disabled = disabled;
+        }
+
+        function resetCube() {
+            document.getElementById('ui-input-mode').style.display = 'block';
+            document.getElementById('ui-player-mode').style.display = 'none';
+            initCube(); validateInput();
+        }
+
+        function rotateFaceDataMatrix(move) {
+            const face = move[0];
+            const clockwise = move.length === 1 || move[1] !== "'";
+            const times = move.length > 1 && move[1] === '2' ? 2 : (clockwise ? 1 : 3);
+
+            for (let t = 0; t < times; t++) {
+                const s = currentState[face]; const prevS = [...s];
+                s[0] = prevS[6]; s[1] = prevS[3]; s[2] = prevS[0]; s[3] = prevS[7]; s[5] = prevS[1]; s[6] = prevS[8]; s[7] = prevS[5]; s[8] = prevS[2];
+                const c = currentState; const adjU = [...c.U], adjD = [...c.D], adjF = [...c.F], adjB = [...c.B], adjL = [...c.L], adjR = [...c.R];
+                if (face === 'U') { c.F[0]=adjR[0]; c.F[1]=adjR[1]; c.F[2]=adjR[2]; c.L[0]=adjF[0]; c.L[1]=adjF[1]; c.L[2]=adjF[2]; c.B[0]=adjL[0]; c.B[1]=adjL[1]; c.B[2]=adjL[2]; c.R[0]=adjB[0]; c.R[1]=adjB[1]; c.R[2]=adjB[2]; } 
+                else if (face === 'D') { c.F[6]=adjL[6]; c.F[7]=adjL[7]; c.F[8]=adjL[8]; c.R[6]=adjF[6]; c.R[7]=adjF[7]; c.R[8]=adjF[8]; c.B[6]=adjR[6]; c.B[7]=adjR[7]; c.B[8]=adjR[8]; c.L[6]=adjB[6]; c.L[7]=adjB[7]; c.L[8]=adjB[8]; } 
+                else if (face === 'F') { c.U[6]=adjL[8]; c.U[7]=adjL[5]; c.U[8]=adjL[2]; c.R[0]=adjU[6]; c.R[3]=adjU[7]; c.R[6]=adjU[8]; c.D[2]=adjR[0]; c.D[1]=adjR[3]; c.D[0]=adjR[6]; c.L[2]=adjD[0]; c.L[5]=adjD[1]; c.L[8]=adjD[2]; } 
+                else if (face === 'B') { c.U[0]=adjR[2]; c.U[1]=adjR[5]; c.U[2]=adjR[8]; c.L[0]=adjU[2]; c.L[3]=adjU[1]; c.L[6]=adjU[0]; c.D[6]=adjL[0]; c.D[7]=adjL[3]; c.D[8]=adjL[6]; c.R[2]=adjD[8]; c.R[5]=adjD[7]; c.R[8]=adjD[6]; } 
+                else if (face === 'L') { c.U[0]=adjB[8]; c.U[3]=adjB[5]; c.U[6]=adjB[2]; c.F[0]=adjU[0]; c.F[3]=adjU[3]; c.F[6]=adjU[6]; c.D[0]=adjF[0]; c.D[3]=adjF[3]; c.D[6]=adjF[6]; c.B[2]=adjD[6]; c.B[5]=adjD[3]; c.B[8]=adjD[0]; } 
+                else if (face === 'R') { c.U[2]=adjF[2]; c.U[5]=adjF[5]; c.U[8]=adjF[8]; c.B[0]=adjU[8]; c.B[3]=adjU[5]; c.B[6]=adjU[2]; c.D[2]=adjB[6]; c.D[5]=adjB[3]; c.D[8]=adjB[0]; c.F[2]=adjD[2]; c.F[5]=adjD[5]; c.F[8]=adjD[8]; }
             }
         }
+
+        function randomScramble() {
+            initCube();
+            const baseMoves = ['U', 'D', 'F', 'B', 'L', 'R']; const modifiers = ['', "'", '2'];
+            const stepsCount = 15 + Math.floor(Math.random() * 8); 
+            let tempScramble = [];
+            for (let i = 0; i < stepsCount; i++) {
+                let move = baseMoves[Math.floor(Math.random() * baseMoves.length)] + modifiers[Math.floor(Math.random() * modifiers.length)];
+                if (i > 0 && move[0] === tempScramble[tempScramble.length - 1][0]) { i--; continue; }
+                tempScramble.push(move);
+            }
+            tempScramble.forEach(m => rotateFaceDataMatrix(m));
+            solutionMoves = tempScramble.slice().reverse().map(move => {
+                if (move.includes("'")) return move[0];
+                if (move.includes("2")) return move;
+                return move + "'";
+            });
+            update3DView(); validateInput();
+            document.getElementById('valid-msg').innerText = `狀態：已完成隨機打亂，準備解題。`;
+        }
+
+        let currRx = -25, currRy = -45;
+        function setup3DControls() {
+            const scene = document.getElementById('scene'); const cube = document.getElementById('cube');
+            let isDragging = false; let px, py;
+            const start = (e) => { if(e.target.classList.contains('sticker')) return; isDragging = true; px = e.clientX || e.touches[0].clientX; py = e.clientY || e.touches[0].clientY; };
+            const move = (e) => {
+                if (!isDragging) return;
+                const x = e.clientX || e.touches[0].clientX; const y = e.clientY || e.touches[0].clientY;
+                currRy += (x - px) * 0.6; currRx -= (y - py) * 0.6;
+                currRx = Math.max(-85, Math.min(85, currRx)); 
+                cube.style.transform = `rotateX(${currRx}deg) rotateY(${currRy}deg)`;
+                px = x; py = y;
+            };
+            window.addEventListener('mousemove', move); window.addEventListener('mouseup', () => isDragging = false);
+            scene.addEventListener('mousedown', start); scene.addEventListener('touchstart', start); scene.addEventListener('touchmove', move); window.addEventListener('touchend', () => isDragging = false);
+        }
+
+        function validateInput() {
+            const box = document.getElementById('valid-box'); const msg = document.getElementById('valid-msg');
+            let counts = { 'w':0, 'y':0, 'g':0, 'b':0, 'o':0, 'r':0 };
+            faceNames.forEach(f => { currentState[f].forEach(k => { if(counts[k]!==undefined) counts[k]++; }); });
+            let valid = true; colorKeys.forEach(k => { if (counts[k] !== 9) valid = false; });
+            if (!valid) {
+                box.className = "validation-box error"; msg.innerHTML = "<i class='fa-solid fa-triangle-exclamation'></i> 結構不對稱：每種顏色需剛好 9 塊。";
+            } else {
+                box.className = "validation-box"; msg.innerHTML = "<i class='fa-solid fa-check-circle'></i> 狀態：物理結構合法。";
+            }
+        }
+
+        document.getElementById('file-input').addEventListener('change', function(e) { if (e.target.files.length) randomScramble(); });
+        window.onload = () => { initCube(); validateInput(); };
     </script>
 </body>
 </html>
